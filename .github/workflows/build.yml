@@ -107,10 +107,22 @@ jobs:
           python3 -c '
           p = "BUILD.bazel"
           s = open(p).read()
-          if "\"qcom_va_minidump.ko\"," not in s:
-              s = s.replace("    \"msm_kgsl.ko\",", "    \"qcom_va_minidump.ko\",\n    \"msm_kgsl.ko\",", 1)
-          if "\"oplusboot.ko\"," not in s:
-              s = s.replace("    \"synaptics_tcm2.ko\",", "    \"oplusboot.ko\",\n    \"panel_event_notifier.ko\",\n    \"olc.ko\",\n    \"device_info.ko\",\n    \"synaptics_tcm2.ko\",", 1)
+          kgsl_deps = (
+              "    \"secure_buffer.ko\",\n"
+              "    \"qcom-dcvs.ko\",\n"
+              "    \"qcom_va_minidump.ko\",\n"
+              "    \"msm_kgsl.ko\","
+          )
+          tcm_deps = (
+              "    \"oplusboot.ko\",\n"
+              "    \"oplus_project.ko\",\n"
+              "    \"panel_event_notifier.ko\",\n"
+              "    \"olc.ko\",\n"
+              "    \"device_info.ko\",\n"
+              "    \"synaptics_tcm2.ko\","
+          )
+          s = s.replace("    \"msm_kgsl.ko\",", kgsl_deps, 1)
+          s = s.replace("    \"synaptics_tcm2.ko\",", tcm_deps, 1)
           open(p, "w").write(s)
           '
 
