@@ -76,6 +76,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
+            kernel_workspace/out/bazel
             ~/.cache/bazel
             ~/.cache/bazelisk
           key: bazel-uwugki-aston-${{ env.MANIFEST_BRANCH }}-${{ env.BAZEL_CONFIG }}-${{ github.sha }}
@@ -100,6 +101,19 @@ jobs:
           path: kernel_workspace/${{ env.DEVICE_PATH }}
           fetch-depth: 1
 
+      - name: Patch aston_vendor_boot_modules_list (missing depmod providers)
+        working-directory: kernel_workspace/${{ env.DEVICE_PATH }}
+        run: |
+          python3 -c '
+          p = "BUILD.bazel"
+          s = open(p).read()
+          if "\"qcom_va_minidump.ko\"," not in s:
+              s = s.replace("    \"msm_kgsl.ko\",", "    \"qcom_va_minidump.ko\",\n    \"msm_kgsl.ko\",", 1)
+          if "\"oplusboot.ko\"," not in s:
+              s = s.replace("    \"synaptics_tcm2.ko\",", "    \"oplusboot.ko\",\n    \"panel_event_notifier.ko\",\n    \"olc.ko\",\n    \"device_info.ko\",\n    \"synaptics_tcm2.ko\",", 1)
+          open(p, "w").write(s)
+          '
+
       - name: Build Aston 6.18 Distribution
         working-directory: kernel_workspace
         run: |
@@ -118,7 +132,7 @@ jobs:
           OUT_NAME="uwuGKI-aston-6.18-${{ github.run_id }}-${SHORT_SHA}"
           IMG_ZIP="${GITHUB_WORKSPACE}/${OUT_NAME}-images.zip"
           MOD_ZIP="${GITHUB_WORKSPACE}/${OUT_NAME}-modules.zip"
-          
+
           zip -r9 "$IMG_ZIP" \
             boot.img \
             vendor_boot.img \
@@ -149,10 +163,11 @@ jobs:
           retention-days: 14
 
       - name: Save Bazel Cache
-        if: ${{ github.event.inputs.disable_cache != 'true' && steps.bazel-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.event.inputs.disable_cache != 'true' && steps.bazel-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
+            kernel_workspace/out/bazel
             ~/.cache/bazel
             ~/.cache/bazelisk
           key: bazel-uwugki-aston-${{ env.MANIFEST_BRANCH }}-${{ env.BAZEL_CONFIG }}-${{ github.sha }}
