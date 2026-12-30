@@ -112,10 +112,12 @@ jobs:
         working-directory: kernel_workspace/${{ env.DIST_DIR }}
         run: |
           ls -lh
-          OUT_NAME="uwuGKI-aston-6.18-${{ github.run_id }}-${{ github.sha::7 }}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
+          OUT_NAME="uwuGKI-aston-6.18-${{ github.run_id }}-${SHORT_SHA}"
           IMG_ZIP="${GITHUB_WORKSPACE}/${OUT_NAME}-images.zip"
           MOD_ZIP="${GITHUB_WORKSPACE}/${OUT_NAME}-modules.zip"
-
+          
           zip -r9 "$IMG_ZIP" \
             boot.img \
             vendor_boot.img \
@@ -159,7 +161,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: aston-6.18-${{ github.run_id }}
-          name: uwuGKI Aston 6.18 (${{ github.sha::7 }})
+          name: uwuGKI Aston 6.18 (${{ env.SHORT_SHA }})
           body: |
             **Automated Kleaf Build**
             - **Manifest:** `uwuGKI/kernel_manifest` @ `${{ env.MANIFEST_BRANCH }}`
