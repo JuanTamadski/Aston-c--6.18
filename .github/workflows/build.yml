@@ -1,0 +1,176 @@
+name: Build OnePlus Aston 6.18 (uwuGKI Kleaf)
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_branch:
+        description: 'uwuGKI/kernel_manifest branch'
+        required: true
+        default: 'android17-6.18'
+        type: string
+      config_mode:
+        description: 'Bazel config mode'
+        required: true
+        default: 'fast'
+        type: choice
+        options:
+          - fast
+          - release
+      disable_cache:
+        description: 'Disable Bazel cache for this build?'
+        required: true
+        default: false
+        type: boolean
+      create_release:
+        description: 'Publish output to GitHub Releases?'
+        required: true
+        default: true
+        type: boolean
+  push:
+    branches:
+      - android17-6.18
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      MANIFEST_URL: https://github.com/uwuGKI/kernel_manifest
+      MANIFEST_BRANCH: ${{ github.event.inputs.manifest_branch || 'android17-6.18' }}
+      DEVICE_PATH: device/oneplus/aston
+      BAZEL_CONFIG: ${{ github.event.inputs.config_mode || 'fast' }}
+      DIST_DIR: out/aston_618/dist
+
+    steps:
+      - name: Maximize Build Space
+        uses: easimon/maximize-build-space@master
+        with:
+          root-reserve-mb: 4096
+          swap-size-mb: 8192
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+
+      - name: Check Disk Space
+        run: df -h
+
+      - name: Install Host Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential curl flex git \
+            libelf-dev libssl-dev lz4 python3 rsync unzip zip zstd
+
+      - name: Install Repo Tool
+        run: |
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /tmp/repo
+          chmod a+x /tmp/repo
+          sudo mv /tmp/repo /usr/local/bin/repo
+
+      - name: Restore Bazel Cache
+        if: ${{ github.event.inputs.disable_cache != 'true' }}
+        id: bazel-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+          key: bazel-uwugki-aston-${{ env.MANIFEST_BRANCH }}-${{ env.BAZEL_CONFIG }}-${{ github.sha }}
+          restore-keys: |
+            bazel-uwugki-aston-${{ env.MANIFEST_BRANCH }}-${{ env.BAZEL_CONFIG }}-
+            bazel-uwugki-aston-${{ env.MANIFEST_BRANCH }}-
+
+      - name: Init and Sync uwuGKI Manifest
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p kernel_workspace
+          cd kernel_workspace
+          repo init -u "${MANIFEST_URL}" -b "${MANIFEST_BRANCH}" --depth=1 --no-clone-bundle --no-tags
+          repo sync -c --no-tags --no-clone-bundle --force-sync -j$(nproc)
+
+      - name: Overlay Current Commit (if running inside device_oneplus_aston-kernel)
+        if: ${{ github.repository == 'uwuGKI/device_oneplus_aston-kernel' }}
+        uses: actions/checkout@v4
+        with:
+          path: kernel_workspace/${{ env.DEVICE_PATH }}
+          fetch-depth: 1
+
+      - name: Build Aston 6.18 Distribution
+        working-directory: kernel_workspace
+        run: |
+          BAZEL_ARGS=()
+          if [ "${BAZEL_CONFIG}" = "fast" ]; then
+            BAZEL_ARGS+=(--config=fast)
+          fi
+          tools/bazel run "${BAZEL_ARGS[@]}" //device/oneplus/aston:aston_dist
+
+      - name: Verify and Package Outputs
+        working-directory: kernel_workspace/${{ env.DIST_DIR }}
+        run: |
+          ls -lh
+          OUT_NAME="uwuGKI-aston-6.18-${{ github.run_id }}-${{ github.sha::7 }}"
+          IMG_ZIP="${GITHUB_WORKSPACE}/${OUT_NAME}-images.zip"
+          MOD_ZIP="${GITHUB_WORKSPACE}/${OUT_NAME}-modules.zip"
+
+          zip -r9 "$IMG_ZIP" \
+            boot.img \
+            vendor_boot.img \
+            dtbo.img \
+            dtb.img \
+            vendor_dlkm.img \
+            system_dlkm.erofs.img \
+            initramfs.img \
+            Image \
+            Image.lz4 \
+            System.map
+
+          if ls *.ko >/dev/null 2>&1; then
+            zip -r9 "$MOD_ZIP" *.ko
+            echo "MOD_ZIP=$MOD_ZIP" >> "$GITHUB_ENV"
+          fi
+
+          echo "OUT_NAME=$OUT_NAME" >> "$GITHUB_ENV"
+          echo "IMG_ZIP=$IMG_ZIP" >> "$GITHUB_ENV"
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUT_NAME }}
+          path: |
+            ${{ env.IMG_ZIP }}
+            ${{ env.MOD_ZIP }}
+          retention-days: 14
+
+      - name: Save Bazel Cache
+        if: ${{ github.event.inputs.disable_cache != 'true' && steps.bazel-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+          key: bazel-uwugki-aston-${{ env.MANIFEST_BRANCH }}-${{ env.BAZEL_CONFIG }}-${{ github.sha }}
+
+      - name: Publish GitHub Release
+        if: ${{ github.event.inputs.create_release == 'true' || github.event_name == 'push' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: aston-6.18-${{ github.run_id }}
+          name: uwuGKI Aston 6.18 (${{ github.sha::7 }})
+          body: |
+            **Automated Kleaf Build**
+            - **Manifest:** `uwuGKI/kernel_manifest` @ `${{ env.MANIFEST_BRANCH }}`
+            - **Target:** `//device/oneplus/aston:aston_dist`
+            - **Config:** `${{ env.BAZEL_CONFIG }}`
+            - **Commit:** `${{ github.sha }}`
+          files: |
+            ${{ env.IMG_ZIP }}
+            ${{ env.MOD_ZIP }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Post-build Disk Check
+        run: df -h
