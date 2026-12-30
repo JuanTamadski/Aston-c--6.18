@@ -109,12 +109,14 @@ jobs:
           s = open(p).read()
           kgsl_deps = (
               "    \"secure_buffer.ko\",\n"
+              "    \"dcvs_fp.ko\",\n"
               "    \"qcom-dcvs.ko\",\n"
               "    \"qcom_va_minidump.ko\",\n"
               "    \"msm_kgsl.ko\","
           )
           tcm_deps = (
               "    \"oplusboot.ko\",\n"
+              "    \"buildvariant.ko\",\n"
               "    \"oplus_project.ko\",\n"
               "    \"panel_event_notifier.ko\",\n"
               "    \"olc.ko\",\n"
@@ -125,7 +127,7 @@ jobs:
           s = s.replace("    \"synaptics_tcm2.ko\",", tcm_deps, 1)
           open(p, "w").write(s)
           '
-
+          
       - name: Build Aston 6.18 Distribution
         working-directory: kernel_workspace
         run: |
