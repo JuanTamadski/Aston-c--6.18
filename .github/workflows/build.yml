@@ -90,6 +90,7 @@ jobs:
           mkdir -p kernel_workspace
           cd kernel_workspace
           repo init -u "${MANIFEST_URL}" -b "${MANIFEST_BRANCH}" --depth=1 --no-clone-bundle --no-tags
+          sed -i 's|fetch="\.\."|fetch="https://android.googlesource.com/"|g' .repo/manifests/default.xml
           repo sync -c --no-tags --no-clone-bundle --force-sync -j$(nproc)
 
       - name: Overlay Current Commit (if running inside device_oneplus_aston-kernel)
