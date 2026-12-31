@@ -98,7 +98,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: JuanTamadski/device_oneplus_aston-kernel
-          ref: android17-6.18
+          ref: exp-diag
           path: kernel_workspace/${{ env.DEVICE_PATH }}
           fetch-depth: 1
 
