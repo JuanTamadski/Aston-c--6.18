@@ -95,9 +95,10 @@ jobs:
           repo sync -c --no-tags --no-clone-bundle --force-sync -j$(nproc)
 
       - name: Overlay Current Commit (if running inside device_oneplus_aston-kernel)
-        if: ${{ github.repository == 'uwuGKI/device_oneplus_aston-kernel' }}
         uses: actions/checkout@v4
         with:
+          repository: JuanTamadski/device_oneplus_aston-kernel
+          ref: android17-6.18
           path: kernel_workspace/${{ env.DEVICE_PATH }}
           fetch-depth: 1
 
